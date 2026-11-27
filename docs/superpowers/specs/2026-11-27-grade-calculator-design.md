@@ -1,6 +1,6 @@
 # Grade calculator and new-grade check: design
 
-Status: approved approach, design for review (2026-11-27)
+Status: approved by the student (2026-11-27), with the automatic new-grade check removed
 
 ## Why
 
@@ -16,8 +16,9 @@ numbers came from. The arithmetic is done in code, not by the model.
 
 ## Goals
 
-1. **New grades in chat.** List everything graded since the student last checked, and
-   mention new grades without being asked the next time the student uses GIU MCP.
+1. **New grades in chat, when asked.** When the student asks ("any new grades?"), the
+   AI checks the portal and compares it with the copy saved last time, then lists
+   everything graded since.
 2. **Course grading rules, saved per semester.** Weights, best-of rules, item counts and
    which portal names belong to which part, saved on the student's computer until the
    semester ends (the course leaves the portal's current-grades list).
@@ -33,6 +34,9 @@ numbers came from. The arithmetic is done in code, not by the model.
 
 - Desktop or phone notifications. The student chose "in chat for now". They may come
   later as an opt-in background check.
+- Checking for new grades without being asked. Nothing checks the portal in the
+  background, and no other tool's result mentions new grades. The check happens only
+  when the student asks.
 - Past semesters. The calculator covers the current semester only.
 - Predicting the official final grade or GPA. Transcript and GPA stay as they are.
 - Reading the grading slides in code. The model reads them.
@@ -272,22 +276,6 @@ Storage helpers live here too, or in a small module next to it (builder's call).
      - the `what_if` that was applied.
    - Values are rounded to one decimal place in the output only.
 
-### New-grade mention without being asked
-
-- `_run` already attaches `update_notice` once per run. Grades work the same way, with
-  a time limit: on a tool call, if no grade check has run in this server run or the last
-  one was over 3 hours ago, start a background check (builder's call on the 3 hours).
-- In Claude Desktop the server stays up across chats, so "once per run" alone would
-  mean once per app launch.
-- Skip it when the tool itself is `portal_grades` or `portal_new_grades`.
-- The check diffs against `grades-seen.json`. If anything is new, the next dict result
-  carries `grades_notice` (short text: "2 new grades: DSA Quiz 2 16/20, …"), and the
-  copy is updated. Mentioned counts as seen.
-- With no saved copy yet, it creates one silently.
-- `GIU_NO_GRADE_CHECK=1` turns it off (builder's call, mirrors `GIU_NO_UPDATE_CHECK`).
-- The check shares the `GiuClient`, whose RLock serialises it with the student's own
-  call. That's acceptable.
-
 ### Server instructions (`INSTRUCTIONS`) additions
 
 - For "what do I need" questions:
@@ -299,7 +287,9 @@ Storage helpers live here too, or in a small module next to it (builder's call).
   4. Then call `save_grading_rules`, then `grade_calculator`.
 - Never do grade arithmetic yourself; use `grade_calculator`.
 - Always say which file the weights came from and that ungraded work counts as 0.
-- If a result contains `grades_notice`, tell the student once, briefly.
+- Call `portal_new_grades` only when the student asks about new grades, or as part of
+  the weekly briefing they asked for. It marks what it returns as seen. For other grade
+  questions, use `portal_grades`.
 - Update the read-only line: nothing is ever sent to GIU. A copy of the grades and the
   course rules the student confirms are saved on their computer.
 
@@ -368,20 +358,18 @@ final requirement by 8.9 points.
   - `exclude` rows;
   - the snapshot diff: first run, new, changed, midterm.
   - The test framework is the builder's call (a uv dev dependency is fine).
-- **`scripts/smoke_test.py`:** live, read-only calls of `portal_new_grades` and
-  `grading_rules`, on top of the existing checks.
+- **`scripts/smoke_test.py`:** live calls of `portal_new_grades` and `grading_rules`, on
+  top of the existing checks. `portal_new_grades` has to point at a temporary copy file
+  there. Otherwise a test run would mark the student's real new grades as seen.
 - **README:**
   - the tools table (4 new) and prompts table (2 new);
-  - the privacy section: the two new local files and what's in them;
-  - the settings table: `GIU_NO_GRADE_CHECK`.
+  - the privacy section: the two new local files and what's in them.
 
 ## Left to the builder
 
 - Module layout.
 - Exact field names in tool outputs.
 - Docstrings.
-- Thread and locking details.
-- The 3-hour re-check interval.
 - The test framework.
 - How the slide search ranks candidates.
 
