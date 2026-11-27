@@ -63,7 +63,11 @@ def cmd_login(args) -> int:
 
 
 def cmd_logout(args) -> int:
+    from . import grade_store
+
     print("Signed out: saved GIU account removed." if credentials.clear() else "No saved GIU account.")
+    if grade_store.clear():
+        print("Saved grades and course rules deleted.")
     return 0
 
 
