@@ -13,7 +13,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
 
-from . import __version__, cms, portal, prompts, updates
+from . import __version__, cms, grades, portal, prompts, updates
 from .client import GiuError, get_client
 from .config import ConfigError
 
@@ -28,8 +28,17 @@ and course management system (cms.giu-uni.de), signed in as the student.
 - cms_* tools: course materials. Call cms_course_content to see the weeks and items,
   then cms_read_file (text of a PDF/PPTX/DOCX) or cms_download (save to disk).
 - Courses can be named by code ("INCS101"), name ("Databases") or CMS id.
-- All tools only read data; nothing is submitted, registered or paid on the user's behalf.
+- All tools only read from GIU; nothing is submitted, registered or paid on the user's behalf.
+  A copy of the student's grades and the course rules they confirm are saved on their computer.
 - If a result contains `update_notice`, pass it on to the user once, briefly.
+- Grade calculations ("what do I need on the final?", "do I need quiz 3?"): call grading_rules.
+  If nothing is saved, read its slide_candidates and match each portal row to a part, then ask
+  the student in ONE message which parts count only their best N items and how many items each
+  part will have. Then call save_grading_rules, then grade_calculator.
+  Never do grade arithmetic yourself. Always say which file the weights came from and that
+  ungraded work counts as 0.
+- Call portal_new_grades only when the student asks about new grades or asks for the weekly
+  briefing; it marks what it returns as seen. For other grade questions use portal_grades.
 """
 
 def _icons() -> list[Icon]:
@@ -147,6 +156,73 @@ async def portal_attendance(course: str | None = None, include_sessions: bool | 
 async def portal_exam_seats() -> list[dict]:
     """Exam hall and seat assignments: course, date, time, hall, seat and exam type."""
     return await _run(portal.exam_seats)
+
+
+# ============================================================================ grade tools
+@mcp.tool(annotations=WRITE_LOCAL)
+async def portal_new_grades() -> dict:
+    """What has been graded since the student last checked: new scores, changed scores and
+    new midterm percentages, compared with the copy of grades saved on this computer.
+
+    Only call it when the student asks about new grades (or for the weekly briefing): it
+    saves the new copy, so everything it returns counts as seen. The first call only starts
+    keeping track. For other grade questions use portal_grades.
+    """
+    return await _run(grades.new_grades)
+
+
+@mcp.tool(annotations=READ)
+async def grading_rules(course: str) -> dict:
+    """A course's saved grading rules (weights, best-of rules, which portal rows belong to
+    which part), or, when none are saved yet, what is needed to set them up.
+
+    When nothing is saved, it returns `slide_candidates` (grading-looking pages from the
+    course's first lecture files, with file title, content_id and page) and the course's
+    `portal_rows`. Read them, match each row to a part, ask the student in one message
+    which parts count only their best N items and how many items each part will have,
+    then call save_grading_rules. Rules last until the semester ends.
+    """
+    return await _run(grades.grading_rules, course)
+
+
+@mcp.tool(annotations=WRITE_LOCAL)
+async def save_grading_rules(
+    course: str, final_weight: float, parts: list[dict], source: str, final_minimum: float = 30
+) -> dict:
+    """Save a course's grading rules on this computer, replacing any saved before (that's
+    how the student's corrections are applied). Nothing is sent to GIU.
+
+    - `final_weight`: the final exam's share in percent. Weights are percentages: the
+      parts' weights plus final_weight must add up to 100 (30, not 0.3).
+    - `parts`: one dict per part of the grade except the final exam, with
+      `name`; `weight` (percent); `counted` (how many of its items count: 2 for "best 2
+      of 3", or the number of items when all count; required with `match`); `total` (how
+      many items there will be, if known); `match` (case-insensitive substrings of the
+      portal row text "<category> / <row>", e.g. ["Quiz"] or ["Lab Assignment"]; the
+      longest matching pattern wins); `exclude` (substrings of rows to leave out, e.g.
+      ["bonus"]); `unit` ("category": a category's rows add up to one item, the default;
+      "row": each row is its own item); `midterm` (true for the midterm part, which takes
+      the portal's midterm percentage). A part with no match and no midterm flag, like a
+      project, has no portal marks and counts 0 until graded.
+    - `source`: where the weights came from, e.g. "L1a-Introduction, page 33", or
+      "told by the student".
+    - `final_minimum`: percent needed on the final exam itself to pass (default 30).
+    """
+    return await _run(grades.save_grading_rules, course, final_weight, parts, source, final_minimum)
+
+
+@mcp.tool(annotations=READ)
+async def grade_calculator(course: str, what_if: dict[str, float | list[float]] | None = None) -> dict:
+    """What the student has earned so far in a course, what they need on the final exam to
+    pass and for each letter grade, and what each part not graded yet is still worth.
+
+    Uses the rules saved with save_grading_rules (call grading_rules first) and the
+    current portal grades. Anything not graded yet counts as 0. `what_if` maps part names
+    to percentages, e.g. {"Project": 80} or {"Quizzes": 100}: for a part made of items
+    (quizzes, assignments) each value is one more item, such as the next quiz, and a list
+    adds several; for other parts it is that part's percentage.
+    """
+    return await _run(grades.grade_calculator, course, what_if)
 
 
 # ============================================================================ CMS

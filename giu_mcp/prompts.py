@@ -22,7 +22,7 @@ def register(mcp) -> None:
 1. **Classes**: from portal_schedule, my classes for today and the coming days, with times and rooms. Point out anything unusual, like a free day.
 2. **Deadlines and announcements**: read the course announcement and the newest week of every current course (cms_courses, then cms_course_content with latest_weeks=1). List every deadline, quiz or exam you find, soonest first, with the date and course.
 3. **New on the CMS**: what's new or not opened yet (cms_whats_new).
-4. **Grades**: anything recently graded or worth my attention (portal_grades).
+4. **Grades**: what's been graded since I last checked (portal_new_grades), and anything worth my attention.
 5. **Attendance**: any absence warnings (portal_attendance).
 6. **Exams**: exams still ahead, with date, hall and seat (portal_exam_seats).
 
@@ -98,3 +98,48 @@ Find it with cms_course_content and read the whole file with cms_read_file (keep
 - Build a day-by-day study plan up to the exam that covers each topic at least once, puts more time on my weak spots, and leaves the last day for review. Name the exact CMS files to read each day.
 
 Ask me how many hours a day I can study before you finalise the plan."""
+
+    @mcp.prompt(
+        name="what_do_i_need",
+        title="What do I need on the final?",
+        description="What you need on a course's final exam to pass or reach a grade, from your real grades and the course's grading rules.",
+    )
+    def what_do_i_need(
+        course: Course,
+        target: Annotated[str, Field(description='Grade you are aiming for, e.g. "B+" (default: show the realistic options)')] = "",
+    ) -> str:
+        aim = (
+            f"for a {target.strip()}"
+            if target.strip()
+            else "for each grade from the best one still possible down to a pass"
+        )
+        return f"""What do I need on the final exam of my {course} course to pass, and {aim}?
+
+1. Call grading_rules for {course}. If no rules are saved yet, read its slide_candidates, match each portal row to a part of the grade, and ask me in ONE message which parts count only their best N items (for example "best 2 of 3 quizzes") and how many items each part will have. Then save them with save_grading_rules.
+2. Call grade_calculator for {course}. Never do the arithmetic yourself.
+3. Show me, in this order:
+   - which file and page the weights came from;
+   - what I've earned so far, part by part;
+   - the percentage I need on the final to pass, and {aim};
+   - the parts not graded yet and how much each is still worth;
+   - a reminder that anything not graded yet counts as 0.
+4. Offer to work out what-ifs, like "what if I get 80% on the project?"."""
+
+    @mcp.prompt(
+        name="do_i_need",
+        title="Do I need this quiz or assignment?",
+        description="What one more quiz or assignment can still change in a course, so you can decide whether to take it.",
+    )
+    def do_i_need(
+        course: Course,
+        item: Annotated[str, Field(description='The quiz or assignment, e.g. "Quiz 3" or "Assignment 3"')],
+    ) -> str:
+        return f"""Do I need {item} in my {course} course?
+
+1. Call grading_rules for {course} (set the rules up first if none are saved, asking me in ONE message about best-of rules and item counts), and find the part that {item} belongs to.
+2. Call grade_calculator for {course} without a what-if, then with that part set to 0, 70 and 100 in what_if. Never do the arithmetic yourself.
+3. Explain:
+   - how many slots that part has, which are filled, and the score {item} would have to beat to count;
+   - how much {item} can still add to my grade;
+   - how it changes the percentage I need on the final to pass and for the next grades up.
+4. Leave the decision to me. Mention that there may be rules you can't see, like attendance or a minimum number of submissions."""
