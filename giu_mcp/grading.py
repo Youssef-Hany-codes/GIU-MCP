@@ -159,3 +159,101 @@ def assign_rows(items: list[dict], parts: list[dict]) -> tuple[dict[str, list[Un
             earned = sum(r["score"] for r in rows if r.get("score") is not None)
             units[name].append(Unit(category, earned / sum(r["out_of"] for r in rows) * 100))
     return units, not_counted
+
+
+# --------------------------------------------------------------------------- calculator
+def _r(x: float) -> float:
+    return round(x, 1)
+
+
+def _what_ifs(what_if: dict | None, parts: list[dict]) -> dict[str, list[float]]:
+    by_name = {p["name"].lower(): p for p in parts}
+    out: dict[str, list[float]] = {}
+    for key, value in (what_if or {}).items():
+        p = by_name.get(str(key).strip().lower())
+        if p is None:
+            names = ", ".join(q["name"] for q in parts)
+            raise ValueError(f"No part called {key!r}. Parts: {names}")
+        values = list(value) if isinstance(value, (list, tuple)) else [value]
+        if not p["match"] and len(values) != 1:
+            raise ValueError(f"{p['name']} has no separate items: give one percentage, not a list")
+        out[p["name"]] = [_number(v, f"what-if for {p['name']!r}") for v in values]
+    return out
+
+
+def calculate(
+    rules: dict, items: list[dict], midterm_percent: float | None, what_if: dict[str, float | list[float]] | None = None
+) -> dict:
+    """What has been earned so far, what the final exam needs for each target, and what is still open."""
+    parts, final_weight, minimum = rules["parts"], rules["final_weight"], rules["final_minimum"]
+    wi = _what_ifs(what_if, parts)
+    units, not_counted = assign_rows(items, parts)
+    out_parts: list[dict] = []
+    open_: list[dict] = []
+    so_far = 0.0
+    for p in parts:
+        name, weight = p["name"], p["weight"]
+        entry = {"name": name, "weight": weight, "counted": p["counted"], "total": p["total"]}
+        if p["match"]:
+            slot = weight / p["counted"]
+            pool = sorted(units[name] + [Unit("what-if", v) for v in wi.get(name, [])], key=lambda u: u.percent, reverse=True)
+            top = pool[: p["counted"]]
+            points = sum(u.percent for u in top) / 100 * slot
+            open_slots = p["counted"] - len(top)
+            entry["items"] = [{"label": u.label, "percent": _r(u.percent), "counts": i < p["counted"]} for i, u in enumerate(pool)]
+            if open_slots:
+                open_.append(
+                    {
+                        "part": name,
+                        "slots": open_slots,
+                        "worth": _r(open_slots * slot),
+                        "each_10_percent_lowers_final_by": _r(slot * 10 / final_weight),
+                    }
+                )
+            elif p["total"] is None or p["total"] > len(pool):
+                lowest = top[-1].percent
+                gain = (100 - lowest) * slot / 100
+                open_.append(
+                    {
+                        "part": name,
+                        "slots": 0,
+                        "score_to_beat": _r(lowest),
+                        "most_it_can_gain": _r(gain),
+                        "lowers_final_by_up_to": _r(gain / final_weight * 100),
+                    }
+                )
+        else:
+            if name in wi:
+                pct = wi[name][0]
+            elif p["midterm"] and midterm_percent is not None:
+                pct = float(midterm_percent)
+            else:
+                pct = None
+            points = (pct or 0.0) / 100 * weight
+            open_slots = 0
+            entry["items"] = []
+            entry["percent"] = None if pct is None else _r(pct)
+            if pct is None:
+                open_.append({"part": name, "worth": _r(weight), "each_10_percent_lowers_final_by": _r(weight * 10 / final_weight)})
+        entry.update(open_slots=open_slots, points=_r(points), max_points=_r(weight))
+        out_parts.append(entry)
+        so_far += points
+
+    needed = []
+    for target, needs_total in [("pass", PASS_TOTAL), *[(letter, low) for letter, _, low in SCALE]]:
+        percent = max(minimum, (needs_total - so_far) / final_weight * 100)
+        needed.append({"target": target, "needs_total": needs_total, "percent": _r(percent), "possible": percent <= 100})
+    return {
+        "source": rules["source"],
+        "parts": out_parts,
+        "so_far": _r(so_far),
+        "so_far_out_of": _r(100 - final_weight),
+        "final": {"weight": final_weight, "minimum": minimum, "needed": needed},
+        "open": open_,
+        "not_counted": not_counted,
+        "assumptions": [
+            "Anything not graded yet counts as 0.",
+            "Within a part, every quiz or assignment counts equally, whatever it is out of.",
+        ],
+        "what_if": wi or None,
+    }
