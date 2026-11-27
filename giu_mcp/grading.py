@@ -257,3 +257,53 @@ def calculate(
         ],
         "what_if": wi or None,
     }
+
+
+# --------------------------------------------------------------------------- new grades
+def _key(row: dict) -> str:
+    return f"{row['category']}|{row['item']}"
+
+
+def snapshot(grades: dict) -> dict:
+    """The parts of a portal_grades result needed to spot new grades next time."""
+    return {
+        "midterms": {m["code"]: m.get("midterm_percent") for m in grades.get("midterms", [])},
+        "items": {c["code"]: {_key(r): r.get("score") for r in c.get("items", [])} for c in grades.get("courses", [])},
+    }
+
+
+def _graded(row: dict, code: str, course: str) -> dict:
+    score, out_of = row.get("score"), row.get("out_of")
+    return {
+        "code": code,
+        "course": course,
+        "category": row["category"],
+        "item": row["item"],
+        "score": score,
+        "out_of": out_of,
+        "percent": _r(score / out_of * 100) if out_of else None,
+    }
+
+
+def diff_grades(old: dict | None, grades: dict) -> dict:
+    """What was graded, or regraded, since the saved copy `old` (None: first check)."""
+    if old is None:
+        graded = sum(r.get("score") is not None for c in grades.get("courses", []) for r in c.get("items", []))
+        return {"first_check": True, "graded_items": graded}
+    old_items, old_mid = old.get("items", {}), old.get("midterms", {})
+    new, changed, midterms = [], [], []
+    for c in grades.get("courses", []):
+        before = old_items.get(c["code"], {})
+        for r in c.get("items", []):
+            score, prev = r.get("score"), before.get(_key(r))
+            if score is None:
+                continue
+            if prev is None:
+                new.append(_graded(r, c["code"], c["course"]))
+            elif prev != score:
+                changed.append({**_graded(r, c["code"], c["course"]), "old_score": prev})
+    for m in grades.get("midterms", []):
+        pct, prev = m.get("midterm_percent"), old_mid.get(m["code"])
+        if pct is not None and pct != prev:
+            midterms.append({"code": m["code"], "course": m["course"], "midterm_percent": pct, "old": prev})
+    return {"first_check": False, "new": new, "changed": changed, "midterms": midterms}
