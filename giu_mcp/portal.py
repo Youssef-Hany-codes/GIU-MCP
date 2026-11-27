@@ -254,6 +254,12 @@ def current_grades(client: GiuClient, course: str | None = None) -> dict:
     return result
 
 
+def grade_courses(client: GiuClient) -> list[dict]:
+    """This semester's courses on the grades page (code and name), from a single page load."""
+    options = _grade_courses(client.get(EXT + "CheckGrade_m.aspx", ttl=300).soup)
+    return [dict(zip(("code", "course"), split_course(label))) for _, label in options]
+
+
 def previous_seasons(client: GiuClient) -> list[dict]:
     soup = client.get(EXT + "CheckGradePreviousSemester_m.aspx", ttl=600).soup
     return [{"id": v, "name": n} for v, n in option_list(soup.find(id="ContentPlaceHolder1_ddl_season"))]
