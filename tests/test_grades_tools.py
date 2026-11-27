@@ -53,6 +53,16 @@ class GradeTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Databases"):
             grades.grade_calculator(CLIENT, "Thermodynamics")
 
+    def test_no_slide_found_asks_for_weights(self):
+        with mock.patch.object(grades.portal, "current_grades", return_value=portal_grades([])):
+            with mock.patch.object(grades, "_slide_candidates", return_value=[]):
+                none_found = grades.grading_rules(CLIENT, "INCS103")
+            with mock.patch.object(grades, "_slide_candidates", return_value=[{"title": "L1", "content_id": 1, "page": 2, "text": "5%"}]):
+                found = grades.grading_rules(CLIENT, "INCS103")
+        self.assertIn("Ask the student for the weights", none_found["next"])
+        self.assertIn("told by the student", none_found["next"])
+        self.assertNotIn("Ask the student for the weights", found["next"])
+
     def test_save_then_calculate(self):
         parts = [
             {"name": "Quizzes", "weight": 20, "counted": 2, "match": ["Quiz"]},

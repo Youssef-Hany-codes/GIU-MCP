@@ -122,6 +122,7 @@ Ask me how many hours a day I can study before you finalise the plan."""
    - what I've earned so far, part by part;
    - the percentage I need on the final to pass, and {aim};
    - the parts not graded yet and how much each is still worth;
+   - any graded rows listed in not_counted, asking me whether they belong to a part;
    - a reminder that anything not graded yet counts as 0.
 4. Offer to work out what-ifs, like "what if I get 80% on the project?"."""
 
@@ -142,4 +143,5 @@ Ask me how many hours a day I can study before you finalise the plan."""
    - how many slots that part has, which are filled, and the score {item} would have to beat to count;
    - how much {item} can still add to my grade;
    - how it changes the percentage I need on the final to pass and for the next grades up.
-4. Leave the decision to me. Mention that there may be rules you can't see, like attendance or a minimum number of submissions."""
+4. If not_counted lists graded rows, tell me and ask whether they belong to a part.
+5. Leave the decision to me. Mention that there may be rules you can't see, like attendance or a minimum number of submissions."""

@@ -100,6 +100,11 @@ class OtherCases(unittest.TestCase):
         self.assertEqual(part(r, "Midterm")["points"], 0.0)
         self.assertEqual(open_entry(r, "Midterm")["worth"], 25.0)
 
+    def test_unmatched_graded_rows_are_flagged(self):
+        r = calculate(EXAMPLE, ITEMS + [row("Project", "Milestone 1", 8, 10)], 90.0)
+        self.assertEqual(r["not_counted"], ["Project / Milestone 1"])
+        self.assertTrue(any("Project / Milestone 1" in a for a in r["assumptions"]), r["assumptions"])
+
     def test_unknown_what_if_part(self):
         with self.assertRaisesRegex(ValueError, "Quizzes.*Assignments.*Midterm"):
             calculate(EXAMPLE, ITEMS, 90.0, {"Labs": 100})

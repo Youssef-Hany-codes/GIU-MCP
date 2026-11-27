@@ -1,5 +1,7 @@
 import json
 import tempfile
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -8,7 +10,7 @@ from unittest import mock
 from giu_mcp import cli, grade_store
 
 T0 = datetime(2026, 11, 1, tzinfo=timezone.utc)
-RULES = {"source": "x", "final_weight": 45.0, "final_minimum": 30.0, "parts": []}
+RULES = {"source": "x", "final_weight": 45.0, "final_minimum": 30.0, "parts": [{"name": "Midterm", "weight": 55, "midterm": True}]}
 
 
 class Store(unittest.TestCase):
@@ -49,6 +51,44 @@ class Store(unittest.TestCase):
         self.assertIsNone(grade_store.load_seen("a"))
         grade_store.save_rules("a", "INCS103", RULES, "W", ["INCS103"])
         self.assertIsNotNone(grade_store.load_rules("a", "INCS103", ["INCS103"]))
+
+    def test_wrong_shape_files_are_treated_as_missing(self):
+        for seen in ({"items": [], "midterms": {}}, {"items": {"INCS103": []}, "midterms": {}}, {"items": {}, "midterms": []}):
+            self.seen_file.write_text(json.dumps({"username": "a", "saved_at": "x", **seen}))
+            self.assertIsNone(grade_store.load_seen("a"), seen)
+        now = T0.isoformat()
+        bad_entries = [
+            {"saved_at": now},  # no parts or weights
+            {**RULES, "saved_at": now, "parts": [{"name": "Q", "weight": 55, "match": ["Quiz"]}]},  # no counted
+            {**RULES, "saved_at": now, "final_weight": 0},
+        ]
+        for entry in bad_entries:
+            self.rules_file.write_text(json.dumps({"username": "a", "courses": {"INCS103": entry}}))
+            self.assertIsNone(grade_store.load_rules("a", "INCS103", ["INCS103"], now=T0), entry)
+
+    def test_loaded_rules_are_normalised(self):
+        entry = {**RULES, "saved_at": T0.isoformat(), "parts": [{"name": "Q", "weight": 55, "counted": 2, "match": ["Quiz"]}]}
+        self.rules_file.write_text(json.dumps({"username": "a", "courses": {"INCS103": entry}}))
+        got = grade_store.load_rules("a", "INCS103", ["INCS103"], now=T0)
+        self.assertIsNone(got["parts"][0]["total"])
+        self.assertEqual(got["parts"][0]["unit"], "category")
+
+    def test_parallel_saves_keep_every_course(self):
+        real_read = grade_store._read
+
+        def slow_read(*args):
+            data = real_read(*args)
+            time.sleep(0.05)  # widen the read-modify-write window
+            return data
+
+        codes = ["INCS101", "INCS102", "INCS103", "INCS104"]
+        with mock.patch.object(grade_store, "_read", side_effect=slow_read):
+            threads = [threading.Thread(target=grade_store.save_rules, args=("a", c, RULES, "W", codes)) for c in codes]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(sorted(json.loads(self.rules_file.read_text())["courses"]), codes)
 
     def test_seen_copy_is_per_user(self):
         grade_store.save_seen("a", {"midterms": {}, "items": {"INCS103": {"Quiz 1|Question1": 3.0}}}, now=T0)

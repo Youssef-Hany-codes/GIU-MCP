@@ -44,8 +44,8 @@ and others.
 - Once a day it asks `pypi.org` whether a newer version of GIU MCP exists. That request
   carries nothing about you. Set `GIU_NO_UPDATE_CHECK=1` to turn it off.
 - **Read-only.** It never submits anything: no registration, evaluations, excuses,
-  uploads or payments. The only thing it writes is files you ask it to download, saved
-  to your own Downloads folder.
+  uploads or payments. On your computer it writes only files you ask it to download
+  (saved to your own Downloads folder) and the two small grade files below.
 - **Two small files for the grade tools**, kept next to your saved login in the config
   folder (`%APPDATA%\giu-mcp` on Windows): `grades-seen.json`, the copy of your grades
   from the last time you asked for new grades, and `grading-rules.json`, the course

@@ -36,7 +36,8 @@ and course management system (cms.giu-uni.de), signed in as the student.
   the student in ONE message which parts count only their best N items and how many items each
   part will have. Then call save_grading_rules, then grade_calculator.
   Never do grade arithmetic yourself. Always say which file the weights came from and that
-  ungraded work counts as 0.
+  ungraded work counts as 0. If a result lists graded rows in not_counted, tell the student
+  and ask whether they belong to a part; fix the rules with save_grading_rules.
 - Call portal_new_grades only when the student asks about new grades or asks for the weekly
   briefing; it marks what it returns as seen. For other grade questions use portal_grades.
 """
@@ -203,7 +204,8 @@ async def save_grading_rules(
       ["bonus"]); `unit` ("category": a category's rows add up to one item, the default;
       "row": each row is its own item); `midterm` (true for the midterm part, which takes
       the portal's midterm percentage). A part with no match and no midterm flag, like a
-      project, has no portal marks and counts 0 until graded.
+      project, counts 0 unless a what-if sets it; if its marks appear on the portal later,
+      give it a `match` (with counted 1).
     - `source`: where the weights came from, e.g. "L1a-Introduction, page 33", or
       "told by the student".
     - `final_minimum`: percent needed on the final exam itself to pass (default 30).

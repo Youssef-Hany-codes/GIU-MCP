@@ -23,7 +23,13 @@ class Registration(unittest.TestCase):
         self.assertIn("grade_calculator", text)
         self.assertIn("grading_rules", prompt_text("what_do_i_need", {"course": "Databases", "target": "B+"}))
         self.assertIn("portal_new_grades", prompt_text("weekly_briefing", {}))
+        self.assertIn("not_counted", text)
+        self.assertIn("not_counted", prompt_text("what_do_i_need", {"course": "Databases", "target": ""}))
 
     def test_instructions(self):
-        for phrase in ("Never do grade arithmetic yourself", "portal_new_grades only when", "save_grading_rules"):
+        for phrase in ("Never do grade arithmetic yourself", "portal_new_grades only when", "save_grading_rules", "not_counted"):
             self.assertIn(phrase, INSTRUCTIONS)
+
+    def test_save_rules_docstring_points_unmatched_marks_to_a_match(self):
+        tool = next(t for t in asyncio.run(mcp.list_tools()) if t.name == "save_grading_rules")
+        self.assertIn("give it a `match`", tool.description)

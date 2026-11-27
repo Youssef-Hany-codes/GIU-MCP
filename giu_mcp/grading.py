@@ -243,6 +243,16 @@ def calculate(
     for target, needs_total in [("pass", PASS_TOTAL), *[(letter, low) for letter, _, low in SCALE]]:
         percent = max(minimum, (needs_total - so_far) / final_weight * 100)
         needed.append({"target": target, "needs_total": needs_total, "percent": _r(percent), "possible": percent <= 100})
+    assumptions = [
+        "Anything not graded yet counts as 0.",
+        "Within a part, every quiz or assignment counts equally, whatever it is out of.",
+    ]
+    if not_counted:
+        assumptions.append(
+            "These graded rows are not counted in any part (ask the student whether they belong to one): "
+            + ", ".join(not_counted)
+            + "."
+        )
     return {
         "source": rules["source"],
         "parts": out_parts,
@@ -251,10 +261,7 @@ def calculate(
         "final": {"weight": final_weight, "minimum": minimum, "needed": needed},
         "open": open_,
         "not_counted": not_counted,
-        "assumptions": [
-            "Anything not graded yet counts as 0.",
-            "Within a part, every quiz or assignment counts equally, whatever it is out of.",
-        ],
+        "assumptions": assumptions,
         "what_if": wi or None,
     }
 

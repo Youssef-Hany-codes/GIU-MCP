@@ -24,6 +24,13 @@ NEXT_STEP = (
     "the student in one message which parts count only their best N items and how many items each "
     "part will have. Then call save_grading_rules."
 )
+NO_SLIDE_STEP = (
+    "No rules saved yet, and no grading slide was found in the first two weeks' lecture files. "
+    "Ask the student for the weights (or look for the grading slide yourself with cms_course_content "
+    "and cms_read_file), together with which parts count only their best N items and how many items "
+    "each part will have. Never guess weights. Then call save_grading_rules, with source "
+    '"told by the student" if the weights came from them.'
+)
 
 
 def grading_pages(text: str) -> list[tuple[int, str]]:
@@ -100,13 +107,14 @@ def grading_rules(client: GiuClient, course: str) -> dict:
         _, not_counted = assign_rows(items, rules["parts"])
         rows = [{"row": row_text(r), "part": part_for(row_text(r), rules["parts"])} for r in items]
         return {"course": code, "name": pick["course"], "saved": True, "rules": rules, "portal_rows": rows, "not_counted": not_counted}
+    candidates = _slide_candidates(client, code)
     return {
         "course": code,
         "name": pick["course"],
         "saved": False,
-        "slide_candidates": _slide_candidates(client, code),
+        "slide_candidates": candidates,
         "portal_rows": [{"row": row_text(r), "part": None} for r in items],
-        "next": NEXT_STEP,
+        "next": NEXT_STEP if candidates else NO_SLIDE_STEP,
     }
 
 
