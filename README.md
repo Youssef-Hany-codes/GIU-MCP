@@ -46,6 +46,13 @@ and others.
 - **Read-only.** It never submits anything: no registration, evaluations, excuses,
   uploads or payments. The only thing it writes is files you ask it to download, saved
   to your own Downloads folder.
+- **Two small files for the grade tools**, kept next to your saved login in the config
+  folder (`%APPDATA%\giu-mcp` on Windows): `grades-seen.json`, the copy of your grades
+  from the last time you asked for new grades, and `grading-rules.json`, the course
+  weights and best-of rules you confirmed. They belong to one account, so another
+  student signing in on the same computer starts fresh. Course rules end with the
+  semester. `giu-mcp logout` deletes both. Removing the extension doesn't, so you can
+  delete that folder yourself.
 
 ## Install
 
@@ -116,7 +123,8 @@ Then add the server to your app with the snippet `config` printed:
 - **VS Code:** `uvx giu-mcp config vscode`. **Codex CLI:** `uvx giu-mcp config codex`.
 
 Restart the app, and the GIU tools will show up. To switch accounts, run
-`uvx giu-mcp login` again. To remove yours, run `uvx giu-mcp logout`.
+`uvx giu-mcp login` again. To remove yours, along with the grade tools' two files, run
+`uvx giu-mcp logout`.
 
 ## What it can do
 
@@ -136,6 +144,10 @@ Restart the app, and the GIU tools will show up. To switch accounts, run
 | `cms_notifications` | Recent CMS notifications |
 | `cms_read_file` | Text of a course PDF / PPTX / DOCX so the AI can summarise or quiz you |
 | `cms_download` | Save course files to `~/Downloads/GIU/<course>/<week>/` |
+| `portal_new_grades` | What's been graded since you last asked, compared with your saved copy |
+| `grading_rules` | A course's saved grading weights and best-of rules, or its grading slide to set them up |
+| `save_grading_rules` | Saves a course's weights and best-of rules on your computer for the semester |
+| `grade_calculator` | What you've earned so far and what you need on the final to pass or for each grade, with what-ifs |
 
 Courses can be named loosely: `"INCS101"`, `"databases"`, `"German"`.
 
@@ -152,6 +164,12 @@ one.
 | `quiz_me` | Quizzes you one question at a time on a lecture or topic (`course`, optional `topic`) |
 | `summarize_lecture` | Main ideas, definitions, an example and self-check questions (`course`, optional `lecture`) |
 | `exam_prep` | A day-by-day study plan for a course's exam (`course`, optional `exam_date`) |
+| `what_do_i_need` | What you need on a course's final to pass or reach a grade (`course`, optional `target`) |
+| `do_i_need` | What one more quiz or assignment can still change, so you can decide (`course`, `item`) |
+
+The grade calculator takes the weights from the course's grading slide on the CMS and
+asks you once about rules the slides leave out, like "best 2 of 3 quizzes". It counts
+anything not graded yet as 0, and always names the file the weights came from.
 
 In apps without prompt menus, just ask in your own words, e.g. *"quiz me on the latest
 Databases lecture"*.

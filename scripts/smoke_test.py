@@ -17,6 +17,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("GIU_DOWNLOAD_DIR", tempfile.mkdtemp(prefix="giu-smoke-"))
 
+from giu_mcp import grade_store  # noqa: E402
+
+_tmp = Path(tempfile.mkdtemp(prefix="giu-smoke-"))
+grade_store.seen_path = lambda: _tmp / "grades-seen.json"  # never mark real grades as seen
+grade_store.rules_path = lambda: _tmp / "grading-rules.json"  # start with no saved rules
+
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 
 from giu_mcp.server import mcp  # noqa: E402
@@ -84,6 +90,19 @@ async def main():
             print(f"    {c['code']:8} {c['course'][:32]:32} items={len(c['items'])}")
         if grades["courses"]:
             await call("portal_grades", course=grades["courses"][0]["code"])
+
+    first = await call("portal_new_grades")
+    second = await call("portal_new_grades")
+    if first and second:
+        print("    first_check:", first["first_check"], "then", second["first_check"], "| new:", len(second.get("new", [])))
+        if first["first_check"] is not True or second["first_check"] is not False:
+            FAILED.append("portal_new_grades first_check")
+    if grades and grades["courses"]:
+        code = grades["courses"][0]["code"]
+        d = await call("grading_rules", course=code)
+        if d:
+            print("    saved:", d["saved"], "| slide candidates:", len(d.get("slide_candidates", [])), "| rows:", len(d["portal_rows"]))
+        await call("grade_calculator", expect_error=True, course=code)
 
     seasons = await call("portal_previous_grades")
     for s in (seasons or {}).get("seasons", [])[:8]:
