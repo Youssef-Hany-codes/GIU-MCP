@@ -1,12 +1,15 @@
 name: Release
 
-# Publish a release by pushing a tag that matches the version in pyproject.toml:
+# Publish a release by adding a "## X.Y.Z (date)" section to CHANGELOG.md, then pushing a
+# tag that matches the version in pyproject.toml:
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
-# This builds the Python package and the Claude Desktop extension, then
+# The build stops if CHANGELOG.md has no section for that version. Otherwise it builds
+# the Python package and the Claude Desktop extension, then
 #   - publishes the package to PyPI with Trusted Publishing (no tokens or passwords), and
-#   - creates a GitHub Release with the extension attached as giu-mcp.mcpb, so
+#   - creates a GitHub Release whose notes start with that CHANGELOG.md section ("What's
+#     new"), with the extension attached as giu-mcp.mcpb, so
 #     https://github.com/Youssef-Hany-codes/GIU-MCP/releases/latest/download/giu-mcp.mcpb
 #     always downloads the newest one.
 
@@ -35,6 +38,11 @@ jobs:
             exit 1
           fi
 
+      - name: Write the release notes from CHANGELOG.md (fails if this version has no section)
+        run: |
+          mkdir -p dist/release
+          python3 scripts/release_notes.py "$GITHUB_REF_NAME" > dist/release/notes.md
+
       - name: Build the Python package
         run: uv build --out-dir dist/python
 
@@ -51,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: extension
-          path: dist/release/giu-mcp.mcpb
+          path: dist/release/ # giu-mcp.mcpb and notes.md
 
   pypi:
     needs: build
@@ -86,20 +94,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists; leaving it unchanged."
+            echo "Release $GITHUB_REF_NAME already exists; refreshing its notes only."
+            gh release edit "$GITHUB_REF_NAME" --notes-file dist/notes.md
             exit 0
           fi
-          cat > notes.md <<'EOF'
-          ## Install
-
-          **Claude Desktop (no terminal):** download **giu-mcp.mcpb** below. In Claude, open
-          **Settings → Desktop app → Extensions → Advanced settings → Install extension**, pick the file,
-          and enter your GIU username and password.
-
-          **Other AI apps (Claude Code, Cursor, VS Code, …):** with [uv](https://docs.astral.sh/uv/)
-          installed, run `uvx giu-mcp login`, then `uvx giu-mcp config` for your app's setup snippet.
-
-          Full guide: [README](https://github.com/Youssef-Hany-codes/GIU-MCP#readme)
-          EOF
           gh release create "$GITHUB_REF_NAME" dist/giu-mcp.mcpb \
-            --title "GIU MCP $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+            --title "GIU MCP $GITHUB_REF_NAME" --notes-file dist/notes.md --verify-tag
